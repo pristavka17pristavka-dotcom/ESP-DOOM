@@ -8,7 +8,7 @@ jobs:
       - uses: arduino/setup-arduino-cli@v1
       - name: Install ESP32 Core & Libraries
         run: |
-          U1="https://espressif.github.io"
+          U1="https://github.io"
           U2="/arduino-esp32/package_esp32_index.json"
           arduino-cli config init
           arduino-cli core update-index --additional-urls "${U1}${U2}"
@@ -16,11 +16,11 @@ jobs:
           arduino-cli lib install "GFX Library for Arduino@1.4.7"
           mkdir -p ~/Arduino/libraries/ESP-DOOM
           cp -r src library.properties ~/Arduino/libraries/ESP-DOOM/
-      - name: Compile CanvasDisplay
+      - name: Compile DirectDisplay
         run: |
           mkdir -p build
-          arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=huge_app --output-dir build examples/CanvasDisplay
+          arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=huge_app --output-dir build examples/DirectDisplay
       - uses: actions/upload-artifact@v4
         with:
           name: doom-t-embed-cc1101
-          path: build/CanvasDisplay.ino.bin
+          path: build/DirectDisplay.ino.bin
