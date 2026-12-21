@@ -17,6 +17,24 @@ extern "C"
 #include <DoomSound.h>
 #endif
 
+static volatile int32_t g_encSteps = 0;
+static volatile uint8_t g_lastEnc = 0;
+
+static void IRAM_ATTR onEncoderISR()
+{
+  uint8_t enc = (digitalRead(4) << 1) | digitalRead(5);
+  uint8_t sum = (g_lastEnc << 2) | enc;
+  if (sum == 0b1110 || sum == 0b0111 || sum == 0b0001 || sum == 0b1000)
+  {
+    g_encSteps++;
+  }
+  else if (sum == 0b1101 || sum == 0b0100 || sum == 0b0010 || sum == 0b1011)
+  {
+    g_encSteps--;
+  }
+  g_lastEnc = enc;
+}
+
 class TEmbedInput : public IDoomInput
 {
 public:
@@ -26,7 +44,10 @@ public:
     pinMode(5, INPUT_PULLUP);
     pinMode(0, INPUT_PULLUP);
     pinMode(6, INPUT_PULLUP);
-    _lastEnc = (digitalRead(4) << 1) | digitalRead(5);
+
+    g_lastEnc = (digitalRead(4) << 1) | digitalRead(5);
+    attachInterrupt(digitalPinToInterrupt(4), onEncoderISR, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(5), onEncoderISR, CHANGE);
   }
 
   void update() override
@@ -36,19 +57,21 @@ public:
 
     unsigned long now = millis();
 
-    uint8_t enc = (digitalRead(4) << 1) | digitalRead(5);
-    uint8_t sum = (_lastEnc << 2) | enc;
-    if (sum == 0b1101 || sum == 0b0100 || sum == 0b0010 || sum == 0b1011)
+    noInterrupts();
+    int32_t steps = g_encSteps;
+    g_encSteps = 0;
+    interrupts();
+
+    if (steps > 0)
     {
-      _turnLeftUntil = now + 110;
-      _turnRightUntil = 0;
-    }
-    else if (sum == 0b1110 || sum == 0b0111 || sum == 0b0001 || sum == 0b1000)
-    {
-      _turnRightUntil = now + 110;
+      _turnRightUntil = max(_turnRightUntil, now) + (unsigned long)(steps * 35);
       _turnLeftUntil = 0;
     }
-    _lastEnc = enc;
+    else if (steps < 0)
+    {
+      _turnLeftUntil = max(_turnLeftUntil, now) + (unsigned long)((-steps) * 35);
+      _turnRightUntil = 0;
+    }
 
     if (now < _turnLeftUntil)  _current |= maskFor(DoomButton::Left);
     if (now < _turnRightUntil) _current |= maskFor(DoomButton::Right);
@@ -61,8 +84,7 @@ public:
 
     if (digitalRead(6) == LOW)
     {
-      _current |= maskFor(DoomButton::A);
-      _current |= maskFor(DoomButton::B);
+      _current |= maskFor(DoomButton::Select);
     }
   }
 
@@ -82,9 +104,8 @@ public:
   }
 
 private:
-  static int maskFor(DoomButton b) { return 1 << (int)b; }
+  static int maskFor(DoomButton b) { return 1 << ((int)b); }
 
-  uint8_t _lastEnc = 0;
   uint16_t _current = 0;
   uint16_t _previous = 0;
   unsigned long _turnLeftUntil = 0;
