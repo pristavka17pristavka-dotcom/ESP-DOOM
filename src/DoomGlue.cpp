@@ -216,7 +216,7 @@ void DG_DrawFrame()
         for (int panelCol = 0; panelCol < kOutW; panelCol++)
         {
             int contentCol = panelCol + kCropX0;
-            row[panelCol] = DG_PaletteColor565[srcRow[xLUT[contentCol]]];
+            row[panelCol] = DG_PaletteColor565(srcRow[xLUT[contentCol]]);
         }
 
         DG_Display->writeRow(kPanelX0, kPanelY0 + panelRow, row, kOutW);
