@@ -1,9 +1,4 @@
-// Minimal ESP-DOOM example: display WITH an intermediate framebuffer
-// (Arduino_Canvas), plain GPIO buttons, no multiplexer, no audio by
-// default. This .ino is deliberately short: if you need more (EQ for
-// your speaker, synthesized music, a thoroughly-tested shutdown/
-// restart cycle), see DOOM_MUSIC_SYNTH in hw_conf.h and src/DoomSound.h.
-
+#include <SPI.h>
 #include <SD.h>
 #include <FS.h>
 
@@ -30,24 +25,26 @@ static SimpleButtons input(
 
 void setup()
 {
+    pinMode(15, OUTPUT);
+    digitalWrite(15, HIGH);
+    delay(100);
+
     Serial.begin(115200);
 
-    // The SD's CS is forced high BEFORE touching the display. Without
-    // this, while display.begin() is already sending SPI traffic, the
-    // SD's CS can float and mistake that traffic for its own -- the
-    // classic glitch of sharing a bus without deselecting in time.
     pinMode(DOOM_PIN_SD_CS, OUTPUT);
     digitalWrite(DOOM_PIN_SD_CS, HIGH);
 
+    SPI.begin(DOOM_PIN_LCD_SCK, DOOM_PIN_SD_MISO, DOOM_PIN_LCD_MOSI, DOOM_PIN_SD_CS);
+
     if (!display.begin())
     {
-        Serial.println("Could not start the display. Check hw_conf.h");
+        Serial.println("Could not start the display.");
         while (true) delay(1000);
     }
 
     input.begin();
 
-    if (!SD.begin(DOOM_PIN_SD_CS))
+    if (!SD.begin(DOOM_PIN_SD_CS, SPI))
     {
         Serial.println("Could not mount the SD card.");
         while (true) delay(1000);
@@ -57,9 +54,9 @@ void setup()
     DG_Display = &display;
     DG_Input = &input;
 
-    #ifndef DOOM_NO_AUDIO
+#ifndef DOOM_NO_AUDIO
     DoomSound_Init();
-    #endif
+#endif
 
     DoomGlue_Begin(DOOM_WAD_PATH);
 }
