@@ -1,15 +1,19 @@
 #pragma once
 
-// Размеры дисплея ST7789 (T-Embed CC1101 в альбомной ориентации)
+// Размеры экрана T-Embed CC1101 (альбомная ориентация)
 #define DOOM_PANEL_W      320
 #define DOOM_PANEL_H      170
+
+// Питание платы и радиомодулей
+#define BOARD_POWERON     15
+#define CC1101_CS_PIN     12
 
 // Дисплей ST7789 (T-Embed CC1101)
 #define DOOM_PIN_LCD_MOSI 9
 #define DOOM_PIN_LCD_SCK  11
 #define DOOM_PIN_LCD_CS   41
 #define DOOM_PIN_LCD_DC   16
-#define DOOM_PIN_LCD_RST  40
+#define DOOM_PIN_LCD_RST  -1
 #define DOOM_PIN_LCD_BL   21
 #define DOOM_PIN_LCD_BLK  21
 
