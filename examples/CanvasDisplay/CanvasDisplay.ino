@@ -29,6 +29,11 @@ void setup()
     digitalWrite(15, HIGH);
     delay(100);
 
+    pinMode(12, OUTPUT);
+    digitalWrite(12, HIGH);
+    pinMode(33, OUTPUT);
+    digitalWrite(33, HIGH);
+
     Serial.begin(115200);
 
     pinMode(DOOM_PIN_SD_CS, OUTPUT);
