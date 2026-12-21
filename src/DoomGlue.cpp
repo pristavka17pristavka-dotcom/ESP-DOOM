@@ -7,6 +7,9 @@ extern "C"
 #include <doomgeneric.h>
 #include <doomkeys.h>
 #include <palette_esp32.h>
+
+extern int menuactive;
+extern int gamestate;
 }
 
 // hw_conf.h lives in the sketch, not the library, but the sketch folder
@@ -19,46 +22,12 @@ extern "C"
 IDoomDisplay* DG_Display = nullptr;
 IDoomInput*   DG_Input   = nullptr;
 
-// ------------------------------------------------------------------
-//  Rescale / fill / crop
-// ------------------------------------------------------------------
-//
-//  Doom always renders at a fixed 320x200 (DOOMGENERIC_RESX/RESY). Real
-//  panels don't: 240x240, 800x800, 80x160, whatever you're wiring up.
-//  hw_conf.h can declare DOOM_VIEWPORT_W/H to control how Doom's image
-//  is scaled BEFORE it's placed on the panel, independently of
-//  DOOM_PANEL_W/H (the panel's own physical size). Three modes, picked
-//  by which of DOOM_VIEWPORT_W/H you set:
-//
-//    not set / 0,0     NATIVE  -- no rescale. Content is 320x200.
-//    W, 0              FILL    -- content is W wide; height follows
-//                                 Doom's fixed 320:200 ratio
-//                                 automatically (H = W * 200/320).
-//                                 DOOM_VIEWPORT_W is the one number
-//                                 you choose; it's always read as a
-//                                 width, whichever physical axis of
-//                                 your panel that ends up meaning.
-//    W, H (both != 0)  CUSTOM  -- independent per-axis stretch/squash
-//                                 to exactly W x H. No aspect ratio
-//                                 preservation. examples/Minimal/ uses
-//                                 this to fill a 240x240 panel.
-//
-//  Once content size is known, DOOM_VIEWPORT_X/Y (default 0,0) means
-//  one of two different things PER AXIS, decided automatically:
-//
-//    content fits the panel  -> X/Y PLACE it (top-left corner inside
-//                                the panel; same meaning as before).
-//    content overflows it    -> X/Y instead pick which part of the
-//                                content is visible: a fixed crop/pan
-//                                origin, declared once here, not
-//                                adjustable at runtime.
-//
-//  Getting any of this wrong used to be a silent out-of-bounds write.
-//  The static_asserts below catch a mismatch at compile time instead.
+// ---------------------------------------------------------------------------
+// Rescale / fill / crop
+// ---------------------------------------------------------------------------
 
 #ifndef DOOM_VIEWPORT_W
 #define DOOM_VIEWPORT_W 0
-
 #endif
 
 #ifndef DOOM_VIEWPORT_H
@@ -94,7 +63,7 @@ static constexpr int kContentH = DOOM_CONTENT_H;
 #ifdef DOOM_PANEL_W
 static constexpr int kPanelW = DOOM_PANEL_W;
 #else
-static constexpr int kPanelW = kContentW;   // no panel size declared: assume exact fit
+static constexpr int kPanelW = kContentW;
 #endif
 
 #ifdef DOOM_PANEL_H
@@ -103,31 +72,25 @@ static constexpr int kPanelH = DOOM_PANEL_H;
 static constexpr int kPanelH = kContentH;
 #endif
 
-// Per axis: does the content fit, or does it need cropping?
 static constexpr bool kCropX = kContentW > kPanelW;
 static constexpr bool kCropY = kContentH > kPanelH;
 
-// How many pixels/rows actually get sent to the display per frame.
 static constexpr int kOutW = kCropX ? kPanelW : kContentW;
 static constexpr int kOutH = kCropY ? kPanelH : kContentH;
 
-// Where on the panel drawing starts (0 when cropping: the crop already
-// fills the panel edge to edge on that axis).
 static constexpr int kPanelX0 = kCropX ? 0 : DOOM_VIEWPORT_X;
 static constexpr int kPanelY0 = kCropY ? 0 : DOOM_VIEWPORT_Y;
 
-// Where in the (possibly rescaled) content reading starts (0 when
-// placing: the whole content is shown, nothing to crop into).
 static constexpr int kCropX0 = kCropX ? DOOM_VIEWPORT_X : 0;
 static constexpr int kCropY0 = kCropY ? DOOM_VIEWPORT_Y : 0;
 
-static_assert(!kCropX ? (DOOM_VIEWPORT_X + kContentW <= kPanelW)
-                       : (DOOM_VIEWPORT_X >= 0 && DOOM_VIEWPORT_X + kPanelW <= kContentW),
+static_assert((!kCropX ? (DOOM_VIEWPORT_X + kContentW <= kPanelW)
+                       : (DOOM_VIEWPORT_X >= 0 && DOOM_VIEWPORT_X + kPanelW <= kContentW)),
     "DOOM_VIEWPORT_X doesn't fit: content doesn't fit at that placement, "
     "or the crop window falls outside the (rescaled) content");
 
-static_assert(!kCropY ? (DOOM_VIEWPORT_Y + kContentH <= kPanelH)
-                       : (DOOM_VIEWPORT_Y >= 0 && DOOM_VIEWPORT_Y + kPanelH <= kContentH),
+static_assert((!kCropY ? (DOOM_VIEWPORT_Y + kContentH <= kPanelH)
+                       : (DOOM_VIEWPORT_Y >= 0 && DOOM_VIEWPORT_Y + kPanelH <= kContentH)),
     "DOOM_VIEWPORT_Y doesn't fit: content doesn't fit at that placement, "
     "or the crop window falls outside the (rescaled) content");
 
@@ -135,11 +98,6 @@ static uint16_t xLUT[kContentW];
 static uint16_t yLUT[kContentH];
 static bool lutReady = false;
 
-// Nearest-neighbor with rounding (not truncation): srcIdx = round(dstIdx
-// * srcSize / dstSize), clamped. Cheap -- built once, not per frame --
-// and good enough for a resize that's mostly there to fit a panel, not
-// to be a quality upscaler. Maps CONTENT-space (post-rescale) back to
-// Doom's native 320x200 source space.
 static void BuildScaleLUT()
 {
     for (int x = 0; x < kContentW; x++)
@@ -159,15 +117,9 @@ static void BuildScaleLUT()
     lutReady = true;
 }
 
-// ------------------------------------------------------------------
-//  Key queue
-// ------------------------------------------------------------------
-//
-//  I_GetEvent() calls DG_GetKey() in a loop until it returns 0. We
-//  can't call DG_Input->update() on every one of those calls: it
-//  would recompute pressed()/released() against state that's already
-//  been consumed. A single poll per tick (rate-limited), the rest
-//  just drains the queue.
+// ---------------------------------------------------------------------------
+// Key queue
+// ---------------------------------------------------------------------------
 
 struct KeyEvent { unsigned char key; unsigned char pressed; };
 
@@ -212,16 +164,32 @@ static void PollInput()
 {
     DG_Input->update();
 
+    bool inMenu = (menuactive != 0) || (gamestate != 0);
+
     for (auto& m : KEYMAP)
     {
-        if (DG_Input->pressed(m.button))       QueuePush(m.key, 1);
-        else if (DG_Input->released(m.button)) QueuePush(m.key, 0);
+        unsigned char keyToSend = m.key;
+
+        if (inMenu)
+        {
+            if (m.button == DoomButton::Left)  keyToSend = KEY_UPARROW;
+            if (m.button == DoomButton::Right) keyToSend = KEY_DOWNARROW;
+
+            if (m.button == DoomButton::Up)    continue;
+            if (m.button == DoomButton::Start) keyToSend = KEY_ENTER;
+
+            if (m.button == DoomButton::A)     keyToSend = 'y';
+            if (m.button == DoomButton::B)     continue;
+        }
+
+        if (DG_Input->pressed(m.button))       QueuePush(keyToSend, 1);
+        else if (DG_Input->released(m.button)) QueuePush(keyToSend, 0);
     }
 }
 
-// ------------------------------------------------------------------
-//  doomgeneric.h
-// ------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// doomgeneric.h
+// ---------------------------------------------------------------------------
 
 void DG_Init()
 {
@@ -248,7 +216,7 @@ void DG_DrawFrame()
         for (int panelCol = 0; panelCol < kOutW; panelCol++)
         {
             int contentCol = panelCol + kCropX0;
-            row[panelCol] = DG_PaletteColor565(srcRow[xLUT[contentCol]]);
+            row[panelCol] = DG_PaletteColor565[srcRow[xLUT[contentCol]]];
         }
 
         DG_Display->writeRow(kPanelX0, kPanelY0 + panelRow, row, kOutW);
@@ -285,9 +253,9 @@ int DG_GetKey(int* pressed, unsigned char* key)
 
 void DG_SetWindowTitle(const char*) {}
 
-// ------------------------------------------------------------------
-//  Lifecycle
-// ------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Lifecycle
+// ---------------------------------------------------------------------------
 
 void DoomGlue_Begin(const char* wadPath)
 {
