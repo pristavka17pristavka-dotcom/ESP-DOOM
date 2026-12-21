@@ -1,16 +1,4 @@
-// Minimal ESP-DOOM example: display WITHOUT an intermediate
-// framebuffer (direct row-by-row push), plain GPIO buttons, no audio
-// by default.
-//
-// Compare it with CanvasDisplay/: the only real difference between the
-// two examples is Display.h's contents (canvas vs. direct push).
-// Everything else -- buttons, lifecycle, audio -- is deliberately
-// identical, so the comparison is fair.
-//
-// This is the first step toward low-RAM targets: it saves the panel's
-// framebuffer (150 KB), not Doom's zone (6 MB), which is still the
-// real limit. See the Roadmap in the library's README.
-
+#include <SPI.h>
 #include <SD.h>
 #include <FS.h>
 
@@ -37,24 +25,29 @@ static SimpleButtons input(
 
 void setup()
 {
+    pinMode(15, OUTPUT);
+    digitalWrite(15, HIGH);
+    delay(100);
+
+    pinMode(12, OUTPUT);
+    digitalWrite(12, HIGH);
+
     Serial.begin(115200);
 
-    // The SD's CS is forced high BEFORE touching the display. Without
-    // this, while display.begin() is already sending SPI traffic, the
-    // SD's CS can float and mistake that traffic for its own -- the
-    // classic glitch of sharing a bus without deselecting in time.
     pinMode(DOOM_PIN_SD_CS, OUTPUT);
     digitalWrite(DOOM_PIN_SD_CS, HIGH);
 
+    SPI.begin(DOOM_PIN_LCD_SCK, DOOM_PIN_SD_MISO, DOOM_PIN_LCD_MOSI, DOOM_PIN_SD_CS);
+
     if (!display.begin())
     {
-        Serial.println("Could not start the display. Check hw_conf.h");
+        Serial.println("Could not start the display.");
         while (true) delay(1000);
     }
 
     input.begin();
 
-    if (!SD.begin(DOOM_PIN_SD_CS))
+    if (!SD.begin(DOOM_PIN_SD_CS, SPI))
     {
         Serial.println("Could not mount the SD card.");
         while (true) delay(1000);
@@ -64,9 +57,9 @@ void setup()
     DG_Display = &display;
     DG_Input = &input;
 
-    #ifndef DOOM_NO_AUDIO
+#ifndef DOOM_NO_AUDIO
     DoomSound_Init();
-    #endif
+#endif
 
     DoomGlue_Begin(DOOM_WAD_PATH);
 }
