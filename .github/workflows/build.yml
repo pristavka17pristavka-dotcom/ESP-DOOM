@@ -12,7 +12,7 @@ jobs:
           U2="/arduino-esp32/package_esp32_index.json"
           arduino-cli config init
           arduino-cli core update-index --additional-urls "${U1}${U2}"
-          arduino-cli core install esp32:esp32@3.0.7 --additional-urls "${U1}${U2}"
+          arduino-cli core install esp32:esp32@2.0.17 --additional-urls "${U1}${U2}"
           arduino-cli lib install "GFX Library for Arduino"
           mkdir -p ~/Arduino/libraries/ESP-DOOM
           cp -r src library.properties ~/Arduino/libraries/ESP-DOOM/
