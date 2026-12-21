@@ -27,7 +27,7 @@ public:
       &SPI,
       true);
 
-    _gfx = new Arduino_ST7789(_bus, DOOM_PIN_LCD_RST, 1, true, 170, 320, 35, 0, 35, 0);
+    _gfx = new Arduino_ST7789(_bus, DOOM_PIN_LCD_RST, 3, true, 170, 320, 35, 0, 35, 0);
 
     if (!_gfx->begin(40000000))
       return false;
