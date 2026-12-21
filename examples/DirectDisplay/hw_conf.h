@@ -1,5 +1,9 @@
 #pragma once
 
+// Размеры дисплея ST7789 (T-Embed CC1101 в альбомной ориентации)
+#define DOOM_PANEL_W      320
+#define DOOM_PANEL_H      170
+
 // Дисплей ST7789 (T-Embed CC1101)
 #define DOOM_PIN_LCD_MOSI 9
 #define DOOM_PIN_LCD_SCK  11
@@ -7,6 +11,7 @@
 #define DOOM_PIN_LCD_DC   16
 #define DOOM_PIN_LCD_RST  40
 #define DOOM_PIN_LCD_BL   21
+#define DOOM_PIN_LCD_BLK  21
 
 // SD-карта (общая шина SPI с дисплеем)
 #define DOOM_PIN_SD_MISO  10
