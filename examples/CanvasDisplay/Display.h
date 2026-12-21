@@ -5,19 +5,9 @@
 #include <IDoomDisplay.h>
 #include "hw_conf.h"
 
-// With an intermediate framebuffer (Arduino_Canvas): writeRow writes
-// into RAM, endFrame does the real flush() over SPI in one shot.
-// Simpler and more tolerant of panel variations, at the cost of
-// 320*240*2 = 150 KB of RAM for the canvas (on top of what Doom
-// already needs).
-//
-// ADJUST HERE the class if your panel isn't an ILI9341: Arduino_GFX
-// ships Arduino_ST7789, Arduino_ILI9488, etc. with very similar
-// constructors -- check the exact signature in your installed library.
 class CanvasDisplay : public IDoomDisplay
 {
 public:
-
     bool begin() override
     {
         if (DOOM_PIN_LCD_BLK >= 0)
@@ -26,17 +16,16 @@ public:
             digitalWrite(DOOM_PIN_LCD_BLK, HIGH);
         }
 
-        _bus = new Arduino_HWSPI(
+        bus = new Arduino_HWSPI(
             DOOM_PIN_LCD_DC,
             DOOM_PIN_LCD_CS,
             DOOM_PIN_LCD_SCK,
             DOOM_PIN_LCD_MOSI,
-            -1 /* MISO, not needed */);
+            DOOM_PIN_SD_MISO);
 
-        // ADJUST HERE: Arduino_ILI9341 -> your panel class.
-        _gfx = new Arduino_ILI9341(_bus, DOOM_PIN_LCD_RST, 1 /* landscape rotation */);
+        gfx = new Arduino_ST7789(bus, DOOM_PIN_LCD_RST, 1, true, 170, 320, 35, 0, 35, 0);
 
-        _canvas = new Arduino_Canvas(DOOM_PANEL_W, DOOM_PANEL_H, _gfx);
+        _canvas = new Arduino_Canvas(DOOM_PANEL_W, DOOM_PANEL_H, gfx);
 
         if (!_canvas->begin(40000000))
             return false;
@@ -47,11 +36,7 @@ public:
         return true;
     }
 
-    void beginFrame() override
-    {
-        // No-op: we accumulate into the canvas, the real flush happens
-        // in endFrame.
-    }
+    void beginFrame() override {}
 
     void writeRow(int x, int y, const uint16_t* rgb565, int count) override
     {
@@ -69,8 +54,7 @@ public:
     int height() const override { return DOOM_PANEL_H; }
 
 private:
-
-    Arduino_DataBus* _bus = nullptr;
-    Arduino_GFX* _gfx = nullptr;
-    Arduino_Canvas* _canvas = nullptr;
+    Arduino_DataBus* bus     = nullptr;
+    Arduino_GFX*     gfx     = nullptr;
+    Arduino_Canvas*  _canvas = nullptr;
 };
